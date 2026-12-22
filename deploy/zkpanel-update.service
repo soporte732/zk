@@ -1,0 +1,8 @@
+[Unit]
+Description=ZKPanel Admin — Comprobar y aplicar actualizaciones desde GitHub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/zkpanel-update

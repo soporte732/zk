@@ -1,0 +1,23 @@
+[Unit]
+Description=ZKPanel Admin — Reemplazo Web de ZKAccess 3.5 para inBio460
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=zkpanel
+Group=zkpanel
+WorkingDirectory=/opt/zkpanel
+EnvironmentFile=/opt/zkpanel/.env
+ExecStart=/opt/zkpanel/.venv/bin/uvicorn app.main:app --host ${HOST} --port ${PORT}
+Restart=always
+RestartSec=3
+
+# Endurecimiento básico
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/zkpanel/data
+
+[Install]
+WantedBy=multi-user.target

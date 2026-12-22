@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZKPanel Admin — inBio460</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- LOGIN OVERLAY -->
+  <div id="login-view" class="login-overlay">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="brand-icon">ZK</div>
+        <div>
+          <h1>ZKPanel Admin</h1>
+          <p>Control de Acceso · ZKTeco inBio460</p>
+        </div>
+      </div>
+      <form id="login-form">
+        <label>Usuario</label>
+        <input type="text" id="login-user" value="admin" required autocomplete="username" />
+        <label>Contraseña</label>
+        <input type="password" id="login-pass" placeholder="••••••••" required autocomplete="current-password" />
+        <div id="login-error" class="error-msg hidden"></div>
+        <button type="submit" class="btn btn-primary btn-full">Iniciar Sesión</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="app-view" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand-icon">ZK</div>
+        <div>
+          <div class="brand-title">ZKPanel Admin</div>
+          <div class="brand-sub" id="sidebar-panel-ip">inBio460</div>
+        </div>
+      </div>
+
+      <nav class="nav-menu">
+        <button class="nav-item active" data-tab="dashboard">📊 Monitoreo y Puertas</button>
+        <button class="nav-item" data-tab="users">👥 Usuarios y Huellas</button>
+        <button class="nav-item" data-tab="levels">🔑 Niveles de Acceso</button>
+        <button class="nav-item" data-tab="timezones">🕒 Horarios</button>
+        <button class="nav-item" data-tab="events">📋 Eventos y Reportes</button>
+        <button class="nav-item" data-tab="sync">🔄 Sincronizar y Respaldos</button>
+        <button class="nav-item" data-tab="settings">⚙️ Panel y Ajustes</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="conn-pill" id="conn-pill">
+          <span class="dot"></span>
+          <span id="conn-label">Conectando...</span>
+        </div>
+        <button id="btn-logout" class="btn btn-ghost btn-sm btn-full">Cerrar sesión</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <h2 id="page-title">Monitoreo y Puertas</h2>
+        <div class="topbar-actions">
+          <button id="btn-sync-panel" class="btn btn-secondary btn-sm">🔄 Sincronizar Panel</button>
+          <button id="btn-cancel-alarm" class="btn btn-danger btn-sm">🔕 Cancelar Alarma</button>
+        </div>
+      </header>
+
+      <div id="toast" class="toast hidden"></div>
+
+      <!-- TAB: DASHBOARD -->
+      <section id="tab-dashboard" class="tab-section active">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Panel / Serie</div>
+            <div class="kpi-val" id="kpi-serial">—</div>
+            <div class="kpi-sub" id="kpi-fw">—</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Usuarios</div>
+            <div class="kpi-val" id="kpi-users">0</div>
+            <div class="kpi-sub">Sincronizados en BD</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Huellas Guardadas</div>
+            <div class="kpi-val" id="kpi-fps">0</div>
+            <div class="kpi-sub">Templates v10 en BD</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Eventos Registrados</div>
+            <div class="kpi-val" id="kpi-events">0</div>
+            <div class="kpi-sub">Historial local SQLite</div>
+          </div>
+        </div>
+
+        <h3 class="section-title">Control de Puertas (4 Relés)</h3>
+        <div id="doors-grid" class="doors-grid"></div>
+
+        <div class="card" style="margin-top: 20px;">
+          <div class="card-header">
+            <h3>Eventos en Tiempo Real (RTLog)</h3>
+            <span class="badge badge-info" id="sse-status">En vivo</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Fecha / Hora</th>
+                  <th>Puerta</th>
+                  <th>PIN / Usuario</th>
+                  <th>Tarjeta</th>
+                  <th>Evento</th>
+                  <th>Verificación</th>
+                </tr>
+              </thead>
+              <tbody id="live-events-body">
+                <tr><td colspan="6" class="empty">Esperando eventos del panel inBio460...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: USERS -->
+      <section id="tab-users" class="tab-section">
+        <div class="toolbar">
+          <input type="text" id="user-search" placeholder="Buscar por PIN, nombre, tarjeta o departamento..." />
+          <button id="btn-new-user" class="btn btn-primary">+ Nuevo Usuario</button>
+        </div>
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>PIN</th>
+                  <th>Nombre</th>
+                  <th>Tarjeta</th>
+                  <th>Niveles de Acceso</th>
+                  <th>Puertas / Horario</th>
+                  <th>Huellas</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="users-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: ACCESS LEVELS -->
+      <section id="tab-levels" class="tab-section">
+        <div class="toolbar wrap">
+          <input type="text" id="lvl-search" placeholder="Buscar nivel o usuario..." />
+          <select id="lvl-filter-tz">
+            <option value="">Todos los horarios</option>
+          </select>
+          <select id="lvl-filter-door">
+            <option value="">Todas las puertas</option>
+            <option value="1">Incluye Puerta 1</option>
+            <option value="2">Incluye Puerta 2</option>
+            <option value="3">Incluye Puerta 3</option>
+            <option value="4">Incluye Puerta 4</option>
+          </select>
+          <div class="seg-group" id="lvl-view-toggle">
+            <button type="button" class="seg-btn active" data-view="cards">Tarjetas</button>
+            <button type="button" class="seg-btn" data-view="table">Tabla</button>
+          </div>
+          <button id="btn-new-level" class="btn btn-primary">+ Nuevo Nivel</button>
+        </div>
+        <div id="levels-summary" class="muted" style="margin-bottom:12px;"></div>
+        <div id="levels-list" class="tz-grid"></div>
+      </section>
+
+      <!-- TAB: TIMEZONES -->
+      <section id="tab-timezones" class="tab-section">
+        <div class="toolbar wrap">
+          <input type="text" id="tz-search" placeholder="Buscar horario por ID o nombre..." />
+          <p class="muted" style="flex:1;">Vista semanal de 24 horas (Dom–Sáb) sincronizada con el inBio460.</p>
+          <button id="btn-new-tz" class="btn btn-primary">+ Nuevo Horario</button>
+        </div>
+        <div id="timezones-list" class="tz-grid"></div>
+      </section>
+
+      <!-- TAB: EVENTS -->
+      <section id="tab-events" class="tab-section">
+        <div class="toolbar wrap">
+          <input type="text" id="ev-q" placeholder="Buscar PIN, nombre, tarjeta o evento..." />
+          <select id="ev-door">
+            <option value="">Todas las puertas</option>
+            <option value="1">Puerta 1</option>
+            <option value="2">Puerta 2</option>
+            <option value="3">Puerta 3</option>
+            <option value="4">Puerta 4</option>
+          </select>
+          <input type="date" id="ev-from" />
+          <input type="date" id="ev-to" />
+          <button id="btn-filter-events" class="btn btn-primary">Filtrar</button>
+          <button id="btn-export-csv" class="btn btn-secondary">⬇️ Exportar CSV</button>
+        </div>
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Fecha / Hora</th>
+                  <th>Puerta</th>
+                  <th>PIN</th>
+                  <th>Usuario</th>
+                  <th>Tarjeta</th>
+                  <th>Evento</th>
+                  <th>Verificación</th>
+                  <th>Dir.</th>
+                </tr>
+              </thead>
+              <tbody id="events-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: SYNC & BACKUPS -->
+      <section id="tab-sync" class="tab-section">
+        <div class="card" style="margin-bottom:18px;">
+          <div class="card-header">
+            <div>
+              <h3>Comparación: Sistema (SQLite) vs Dispositivo (inBio460)</h3>
+              <p class="muted">Revisa diferencias antes de sincronizar en cualquier dirección.</p>
+            </div>
+            <button id="btn-check-diff" class="btn btn-secondary btn-sm">🔍 Comparar Ahora</button>
+          </div>
+          <div id="sync-diff-box" class="muted">Pulsa "Comparar Ahora" para inspeccionar el estado entre el sistema y el inBio460.</div>
+        </div>
+
+        <div class="settings-grid" style="margin-bottom:20px;">
+          <div class="card">
+            <h3>⬇️ Dispositivo → Sistema (Pull)</h3>
+            <p class="muted" style="margin:6px 0 12px;">Importa puertas, usuarios, permisos/niveles, horarios y festivos desde el inBio460 hacia tu base local.</p>
+            <label>Modo de importación</label>
+            <select id="pull-mode">
+              <option value="merge">Fusionar (conserva notas, huellas locales y nombres de niveles)</option>
+              <option value="replace">Espejo exacto (reemplaza BD local con lo que tiene el panel)</option>
+            </select>
+            <button id="btn-pull-device" class="btn btn-primary" style="margin-top:14px;">⬇️ Traer del inBio460 al Sistema</button>
+          </div>
+
+          <div class="card">
+            <h3>⬆️ Sistema → Dispositivo (Push)</h3>
+            <p class="muted" style="margin:6px 0 10px;">Envía la configuración de tu base local al inBio460 en orden seguro (puertas → horarios → usuarios → permisos).</p>
+            <div class="checkbox-row" style="margin-bottom:12px;">
+              <label><input type="checkbox" id="push-doors" checked /> Puertas</label>
+              <label><input type="checkbox" id="push-tz" checked /> Horarios</label>
+              <label><input type="checkbox" id="push-hol" checked /> Festivos</label>
+              <label><input type="checkbox" id="push-users" checked /> Usuarios</label>
+              <label><input type="checkbox" id="push-auth" checked /> Niveles/Permisos</label>
+              <label><input type="checkbox" id="push-fp" /> Huellas locales</label>
+            </div>
+            <button id="btn-push-device" class="btn btn-success">⬆️ Enviar del Sistema al inBio460</button>
+          </div>
+        </div>
+
+        <div id="sync-log-box" class="card hidden" style="margin-bottom:20px;">
+          <h4>Resultado de la última operación</h4>
+          <pre id="sync-log-pre" style="margin-top:8px; font-size:0.82rem; color:#cbd5e1; white-space:pre-wrap;"></pre>
+        </div>
+
+        <div class="settings-grid" style="margin-bottom:20px;">
+          <div class="card">
+            <h3>💾 Generar Respaldo Completo</h3>
+            <p class="muted" style="margin:6px 0 10px;">Crea un respaldo JSON con verificación SHA-256 (parámetros del panel, puertas, usuarios, niveles, horarios, festivos y huellas guardadas).</p>
+            <label>Origen del respaldo</label>
+            <select id="bkp-source">
+              <option value="device">Completo desde el Dispositivo inBio460 + Sistema</option>
+              <option value="system">Solo base de datos local (Sistema)</option>
+            </select>
+            <label>Etiqueta / Descripción</label>
+            <input type="text" id="bkp-label" placeholder="Ej. Respaldo antes de cambio de horarios" />
+            <button id="btn-create-backup" class="btn btn-primary" style="margin-top:14px;">💾 Crear Respaldo Ahora</button>
+          </div>
+
+          <div class="card">
+            <h3>♻️ Restaurar desde Archivo (.json)</h3>
+            <p class="muted" style="margin:6px 0 10px;">Sube un respaldo previamente descargado. Siempre se crea un auto-respaldo de seguridad antes de restaurar.</p>
+            <input type="file" id="bkp-upload-file" accept=".json,application/json" />
+            <div id="bkp-upload-preview" class="muted" style="margin-top:10px;"></div>
+            <label class="checkbox-inline" style="margin-top:10px;">
+              <input type="checkbox" id="bkp-upload-push" /> También enviar (Push) al inBio460 después de restaurar el sistema
+            </label>
+            <button id="btn-upload-restore" class="btn btn-danger" style="margin-top:12px;" disabled>♻️ Restaurar Archivo Seleccionado</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Historial de Respaldos en el Servidor</h3>
+            <button id="btn-refresh-backups" class="btn btn-ghost btn-sm">🔄 Actualizar</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Etiqueta / Archivo</th>
+                  <th>Serie</th>
+                  <th>Contenido</th>
+                  <th>Tamaño</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="backups-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: SETTINGS -->
+      <section id="tab-settings" class="tab-section">
+        <div class="settings-grid">
+          <div class="card">
+            <h3>Acciones del Panel inBio460</h3>
+            <p class="muted" id="settings-panel-meta">IP: —</p>
+            <div class="btn-group-col">
+              <button id="btn-sync-time" class="btn btn-secondary">🕐 Sincronizar Fecha y Hora del Panel</button>
+              <button id="btn-sync-all-2" class="btn btn-secondary">🔄 Re-sincronizar Datos desde Panel</button>
+              <button id="btn-reboot" class="btn btn-danger">⚠️ Reiniciar Panel inBio460</button>
+            </div>
+            <h4 style="margin-top:20px;">Salidas Auxiliares (Relés Aux 1–4)</h4>
+            <div class="aux-grid">
+              <button class="btn btn-secondary btn-sm" onclick="triggerAux(1)">Activar Aux 1 (5s)</button>
+              <button class="btn btn-secondary btn-sm" onclick="triggerAux(2)">Activar Aux 2 (5s)</button>
+              <button class="btn btn-secondary btn-sm" onclick="triggerAux(3)">Activar Aux 3 (5s)</button>
+              <button class="btn btn-secondary btn-sm" onclick="triggerAux(4)">Activar Aux 4 (5s)</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Seguridad Web (Cambiar Contraseña)</h3>
+            <form id="pw-form">
+              <label>Contraseña actual</label>
+              <input type="password" id="pw-current" required />
+              <label>Nueva contraseña</label>
+              <input type="password" id="pw-new" required minlength="6" />
+              <button type="submit" class="btn btn-primary" style="margin-top:10px;">Actualizar Contraseña</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h3>🚀 Actualizaciones del Sistema (GitHub)</h3>
+            <p class="muted" id="upd-status-box" style="margin:8px 0 12px;">Pulsa "Buscar actualizaciones" para comprobar si hay mejoras disponibles en GitHub.</p>
+            <div class="door-actions">
+              <button type="button" id="btn-check-update" class="btn btn-secondary">🔍 Buscar actualizaciones</button>
+              <button type="button" id="btn-apply-update" class="btn btn-success" disabled>⬆️ Actualizar ahora</button>
+            </div>
+            <p class="muted" style="margin-top:10px; font-size:0.78rem;">En Proxmox CT el temporizador <code>zkpanel-update.timer</code> también revisa automáticamente cada 15 minutos y respalda la BD antes de aplicar.</p>
+          </div>
+        </div>
+
+        <h3 class="section-title" style="margin-top:24px;">Configuración de Puertas (1–4)</h3>
+        <div id="door-settings-grid" class="doors-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: USER -->
+  <div id="modal-user" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-user-title">Nuevo Usuario</h3>
+        <button class="btn-close" onclick="closeModal('modal-user')">✕</button>
+      </div>
+      <form id="user-form">
+        <div class="form-row">
+          <div>
+            <label>PIN (ID único) *</label>
+            <input type="text" id="u-pin" required />
+          </div>
+          <div>
+            <label>Nombre</label>
+            <input type="text" id="u-name" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <label>Número de Tarjeta (CardNo)</label>
+            <input type="number" id="u-card" value="0" min="0" />
+          </div>
+          <div>
+            <label>Contraseña / PIN teclado</label>
+            <input type="text" id="u-pass" />
+          </div>
+        </div>
+        <label>Niveles de Acceso</label>
+        <div id="u-levels-box" class="levels-check-box"></div>
+        <div id="u-manual-access">
+          <div class="form-row">
+            <div>
+              <label>Zona Horaria (si no usa nivel)</label>
+              <input type="number" id="u-tz" value="1" min="1" max="50" />
+            </div>
+            <div>
+              <label>Puertas autorizadas</label>
+              <div class="checkbox-row" style="margin-top:8px;">
+                <label><input type="checkbox" class="u-door-cb" value="1" checked /> P1</label>
+                <label><input type="checkbox" class="u-door-cb" value="2" checked /> P2</label>
+                <label><input type="checkbox" class="u-door-cb" value="3" checked /> P3</label>
+                <label><input type="checkbox" class="u-door-cb" value="4" checked /> P4</label>
+              </div>
+            </div>
+          </div>
+        </div>
+        <label class="checkbox-inline" style="margin-top:10px;">
+          <input type="checkbox" id="u-push" checked /> Enviar inmediatamente al panel inBio460
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" onclick="closeModal('modal-user')">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar Usuario</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: FINGERPRINTS -->
+  <div id="modal-fp" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-fp-title">Huellas Biométricas (templatev10)</h3>
+        <button class="btn-close" onclick="closeModal('modal-fp')">✕</button>
+      </div>
+      <div id="fp-list" class="fp-list"></div>
+      <hr />
+      <form id="fp-form">
+        <input type="hidden" id="fp-pin" />
+        <div class="form-row">
+          <div>
+            <label>Dedo (FingerID 0–9)</label>
+            <select id="fp-finger-id">
+              <option value="0">0 - Meñique Izq.</option>
+              <option value="1">1 - Anular Izq.</option>
+              <option value="2">2 - Medio Izq.</option>
+              <option value="3">3 - Índice Izq.</option>
+              <option value="4">4 - Pulgar Izq.</option>
+              <option value="5">5 - Pulgar Der.</option>
+              <option value="6" selected>6 - Índice Der.</option>
+              <option value="7">7 - Medio Der.</option>
+              <option value="8">8 - Anular Der.</option>
+              <option value="9">9 - Meñique Der.</option>
+            </select>
+          </div>
+          <div>
+            <label>Estado</label>
+            <select id="fp-valid">
+              <option value="1">Válida (Normal)</option>
+              <option value="3">Coacción (Duress)</option>
+            </select>
+          </div>
+        </div>
+        <label>Template v10 (Base64)</label>
+        <textarea id="fp-b64" rows="3" placeholder="Pega el template Base64 exportado del lector ZK4500/ZKAccess..." required></textarea>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" onclick="closeModal('modal-fp')">Cerrar</button>
+          <button type="submit" class="btn btn-primary">Guardar y Sincronizar Huella</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ACCESS LEVEL -->
+  <div id="modal-level" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-level-title">Nuevo Nivel de Acceso</h3>
+        <button class="btn-close" onclick="closeModal('modal-level')">✕</button>
+      </div>
+      <form id="level-form">
+        <input type="hidden" id="lvl-id" />
+        <label>Nombre del Nivel *</label>
+        <input type="text" id="lvl-name" placeholder="Ej. Acceso Total 24/7, Oficina L-V..." required />
+        <label>Descripción</label>
+        <input type="text" id="lvl-desc" placeholder="Opcional" />
+        <label>Zona Horaria (Horario)</label>
+        <select id="lvl-tz"></select>
+        <label>Puertas incluidas</label>
+        <div class="checkbox-row">
+          <label><input type="checkbox" class="lvl-door-cb" value="1" checked /> Puerta 1</label>
+          <label><input type="checkbox" class="lvl-door-cb" value="2" checked /> Puerta 2</label>
+          <label><input type="checkbox" class="lvl-door-cb" value="3" checked /> Puerta 3</label>
+          <label><input type="checkbox" class="lvl-door-cb" value="4" checked /> Puerta 4</label>
+        </div>
+        <label class="checkbox-inline" style="margin-top:12px;">
+          <input type="checkbox" id="lvl-push" checked /> Sincronizar usuarios afectados con el inBio460
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" onclick="closeModal('modal-level')">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar Nivel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ASSIGN USERS TO LEVEL -->
+  <div id="modal-level-assign" class="modal hidden">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="modal-assign-title">Asignar Usuarios al Nivel</h3>
+          <div id="assign-counter" class="muted" style="font-size:0.82rem;"></div>
+        </div>
+        <button class="btn-close" onclick="closeModal('modal-level-assign')">✕</button>
+      </div>
+      <input type="hidden" id="assign-lvl-id" />
+      <div class="toolbar wrap" style="margin-bottom:10px;">
+        <input type="text" id="assign-search" placeholder="Buscar por PIN o nombre..." style="flex:1; max-width:none;" />
+        <div class="seg-group" id="assign-status-filter">
+          <button type="button" class="seg-btn active" data-filter="all">Todos (<span id="cnt-assign-all">0</span>)</button>
+          <button type="button" class="seg-btn" data-filter="active">Activos (<span id="cnt-assign-active">0</span>)</button>
+          <button type="button" class="seg-btn" data-filter="inactive">No activos (<span id="cnt-assign-inactive">0</span>)</button>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-assign-all">Marcar visibles</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-assign-none">Quitar visibles</button>
+        </div>
+      </div>
+      <div id="assign-users-list" class="assign-list"></div>
+      <label class="checkbox-inline" style="margin-top:12px;">
+        <input type="checkbox" id="assign-push" checked /> Sincronizar permisos (userauthorize) con el inBio460
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" onclick="closeModal('modal-level-assign')">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="btn-save-assign">Guardar Asignación</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: TIMEZONE -->
+  <div id="modal-tz" class="modal hidden">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3>Editar Zona Horaria</h3>
+        <button class="btn-close" onclick="closeModal('modal-tz')">✕</button>
+      </div>
+      <form id="tz-form">
+        <div class="form-row">
+          <div>
+            <label>ID de Horario (1–50)</label>
+            <input type="number" id="tz-id" min="1" max="50" value="2" required />
+          </div>
+          <div>
+            <label>Nombre descriptivo</label>
+            <input type="text" id="tz-name" placeholder="Ej. Horario Oficina L-V" />
+          </div>
+        </div>
+        <div class="preset-bar">
+          <span class="muted">Plantillas rápidas:</span>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="applyTzPreset('247')">24/7</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="applyTzPreset('lv_office')">L-V 08:00–18:00</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="applyTzPreset('ls_morning')">L-S 08:00–14:00</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="applyTzPreset('copy_mon')">Copiar Lun → L-V</button>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="applyTzPreset('off_weekend')">Apagar Sáb/Dom</button>
+        </div>
+        <div id="tz-days-editor" class="tz-days-editor"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" onclick="closeModal('modal-tz')">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar Horario</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
