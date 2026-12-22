@@ -15,21 +15,27 @@ Administrador web liviano en **Python 100% nativo** (sin Wine ni `plcommpro.dll`
 - **Recursos**: 1 vCPU, 512 MB RAM, 4 GB disco
 - **Red**: Misma VLAN/subred o enrutamiento hacia el inBio460 (`192.168.0.201:4370` TCP)
 
-## Instalación en Proxmox CT (desde GitHub + Autoactualizador)
+## Instalación en 1 comando desde el Shell de Proxmox VE (PVE)
 
-1. Crea un CT **Debian 12** o **Ubuntu 24.04** en Proxmox (1 vCPU, 512 MB RAM, 4 GB disco).
-2. Dentro del CT (como `root`), instala directamente desde tu repositorio de GitHub:
+Abre el **Shell de tu host Proxmox VE (PVE)** como `root` y ejecuta:
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/soporte732/zk/main/deploy/create-proxmox-ct.sh)"
+```
+
+Este script crea automáticamente el **CT Debian 12**, descarga la plantilla si no existe, configura red (DHCP o IP fija), clona `soporte732/zk`, instala `zkpanel.service` y activa el **autoactualizador** cada 15 minutos.
+
+### Instalación manual dentro de un CT existente (Debian 12 / Ubuntu 24.04)
+
+1. Dentro del CT (como `root`), ejecuta:
    ```bash
-   git clone https://github.com/<TU-USUARIO>/<TU-REPO>.git /opt/zkpanel
-   cd /opt/zkpanel
-   sudo bash deploy/install-proxmox-ct.sh
+   apt update && apt install -y git && git clone https://github.com/soporte732/zk.git /opt/zkpanel && cd /opt/zkpanel && bash deploy/install-proxmox-ct.sh
    ```
-   *(Si tu repositorio es privado, clónalo usando un Personal Access Token o llave SSH).*
-3. Edita `/opt/zkpanel/.env` si necesitas cambiar `PANEL_IP`, `PORT` o `ADMIN_PASSWORD`, y reinicia:
+2. Edita `/opt/zkpanel/.env` si necesitas cambiar `PANEL_IP`, `PORT` o `ADMIN_PASSWORD`, y reinicia:
    ```bash
    sudo systemctl restart zkpanel
    ```
-4. Abre en tu navegador: `http://<IP-DEL-CT>:8000` (usuario inicial `admin` / `admin123`).
+3. Abre en tu navegador: `http://<IP-DEL-CT>:8000` (usuario inicial `admin` / `admin123`).
 
 ### Autoactualizador continuo
 - El instalador activa **`zkpanel-update.timer`**, que revisa GitHub cada **15 minutos**, hace un respaldo automático de `data/zkpanel.db`, aplica `git pull --ff-only` y reinicia `zkpanel.service` sin tocar tus datos ni `.env`.
