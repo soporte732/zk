@@ -15,10 +15,11 @@ if [[ ! -d "${APP_DIR}/.git" ]]; then
 fi
 
 cd "${APP_DIR}"
-BRANCH="$(git rev-parse --abbrev-ref HEAD)"
-
+git config --system --add safe.directory "${APP_DIR}" >/dev/null 2>&1 || true
 git config --global --add safe.directory "${APP_DIR}" >/dev/null 2>&1 || true
-git fetch --tags --quiet origin "${BRANCH}"
+
+BRANCH="$(git -c safe.directory="${APP_DIR}" rev-parse --abbrev-ref HEAD)"
+git -c safe.directory="${APP_DIR}" fetch --tags --quiet origin "${BRANCH}"
 
 OLD_VER="$(cat "${APP_DIR}/VERSION" 2>/dev/null || echo '0.0.0')"
 LOCAL_REV="$(git rev-parse HEAD)"
@@ -42,7 +43,7 @@ fi
 
 # 2. Detectar cambios en requirements.txt o unidad systemd
 REQ_CHANGED="$(git diff --name-only "${LOCAL_REV}" "${REMOTE_REV}" -- requirements.txt || true)"
-SVC_CHANGED="$(git diff --name-only "${LOCAL_REV}" "${REMOTE_REV}" -- deploy/zkpanel.service deploy/zkpanel-update.service deploy/zkpanel-update.timer || true)"
+SVC_CHANGED="$(git diff --name-only "${LOCAL_REV}" "${REMOTE_REV}" -- deploy/update.sh deploy/zkpanel.service deploy/zkpanel-update.service deploy/zkpanel-update.timer || true)"
 
 # 3. Aplicar actualización limpia (solo fast-forward; nunca toca .env ni data/)
 git pull --ff-only origin "${BRANCH}"
@@ -64,7 +65,7 @@ if [[ -n "${SVC_CHANGED}" ]]; then
   systemctl daemon-reload
 fi
 
-chown -R "${APP_USER}:${APP_USER}" "${APP_DIR}/data"
+chown -R "${APP_USER}:${APP_USER}" "${APP_DIR}"
 chmod 600 "${APP_DIR}/.env" 2>/dev/null || true
 
 # 6. Reiniciar servicio web
