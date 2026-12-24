@@ -425,10 +425,13 @@ def push_all_to_panel(
                 summary["warnings"].append(f"Usuario PIN {u['pin']}: {exc}")
         summary["pushed"]["users"] = ok
 
-    # 5. Authorizations (from Access Levels + direct rules)
+    # 5. Authorizations (from Access Levels + direct rules — only for active users)
     if include_authorizations:
         ok = 0
+        active_pins = {u["pin"] for u in users if int(u.get("is_active", 1)) == 1}
         for a in auths:
+            if a["pin"] not in active_pins:
+                continue
             try:
                 panel.set_table_records(
                     "userauthorize",

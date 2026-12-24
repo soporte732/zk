@@ -260,14 +260,15 @@ def restore_backup_doc(
                 """
                 INSERT OR REPLACE INTO users (
                     pin, uid, name, card_no, password, group_id,
-                    start_time, end_time, super_authorize, department, notes, synced_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    start_time, end_time, super_authorize, department, notes, is_active, synced_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     str(u["pin"]), u.get("uid", 0), u.get("name", ""),
                     u.get("card_no", 0), u.get("password", ""), u.get("group_id", 0),
                     u.get("start_time", 0), u.get("end_time", 0), u.get("super_authorize", 0),
-                    u.get("department", ""), u.get("notes", ""), u.get("synced_at", now_iso()),
+                    u.get("department", ""), u.get("notes", ""), int(u.get("is_active", 1)),
+                    u.get("synced_at", now_iso()),
                 ),
             )
 

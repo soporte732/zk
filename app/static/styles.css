@@ -313,6 +313,7 @@ th {
   letter-spacing: 0.04em;
 }
 tr:hover td { background: var(--bg-hover); }
+tr.row-inactive td { opacity: 0.62; }
 .empty { text-align: center; color: var(--muted); padding: 24px; }
 
 /* BADGES */

@@ -130,8 +130,13 @@
 
       <!-- TAB: USERS -->
       <section id="tab-users" class="tab-section">
-        <div class="toolbar">
+        <div class="toolbar wrap">
           <input type="text" id="user-search" placeholder="Buscar por PIN, nombre, tarjeta o departamento..." />
+          <div class="seg-group" id="user-status-filter">
+            <button type="button" class="seg-btn active" data-status="all">Todos (<span id="cnt-usr-all">0</span>)</button>
+            <button type="button" class="seg-btn" data-status="active">Activos (<span id="cnt-usr-active">0</span>)</button>
+            <button type="button" class="seg-btn" data-status="inactive">Inactivos (<span id="cnt-usr-inactive">0</span>)</button>
+          </div>
           <button id="btn-new-user" class="btn btn-primary">+ Nuevo Usuario</button>
         </div>
         <div class="card">
@@ -141,6 +146,7 @@
                 <tr>
                   <th>PIN</th>
                   <th>Nombre</th>
+                  <th>Estado</th>
                   <th>Tarjeta</th>
                   <th>Niveles de Acceso</th>
                   <th>Puertas / Horario</th>
@@ -415,6 +421,9 @@
           </div>
         </div>
         <label class="checkbox-inline" style="margin-top:10px;">
+          <input type="checkbox" id="u-active" checked /> Usuario activo (si se desactiva, se revocan sus permisos en el inBio460)
+        </label>
+        <label class="checkbox-inline" style="margin-top:8px;">
           <input type="checkbox" id="u-push" checked /> Enviar inmediatamente al panel inBio460
         </label>
         <div class="modal-actions">

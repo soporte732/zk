@@ -29,9 +29,15 @@ class UserUpsert(BaseModel):
     super_authorize: int = 0
     department: str = ""
     notes: str = ""
+    is_active: bool = True
     doors: list[int] = Field(default_factory=lambda: [1, 2, 3, 4])
     timezone_id: int = 1
     level_ids: Optional[list[int]] = None
+    push_to_panel: bool = True
+
+
+class UserStatusUpdate(BaseModel):
+    is_active: bool
     push_to_panel: bool = True
 
 
@@ -45,25 +51,31 @@ class FingerprintUpsert(BaseModel):
 @router.get("")
 def list_users(
     q: Optional[str] = Query(default=None),
+    status: str = Query(default="all"),
     _user: str = Depends(get_current_user),
 ):
     with db_cursor() as cur:
-        if q:
+        active_count = cur.execute("SELECT COUNT(*) FROM users WHERE is_active = 1").fetchone()[0]
+        inactive_count = cur.execute("SELECT COUNT(*) FROM users WHERE is_active = 0").fetchone()[0]
+
+        clauses = []
+        params: list = []
+        if q and q.strip():
             like = f"%{q.strip()}%"
-            users = rows_to_dicts(
-                cur.execute(
-                    """
-                    SELECT * FROM users
-                    WHERE pin LIKE ? OR name LIKE ? OR CAST(card_no AS TEXT) LIKE ? OR department LIKE ?
-                    ORDER BY CAST(pin AS INTEGER), pin
-                    """,
-                    (like, like, like, like),
-                ).fetchall()
-            )
-        else:
-            users = rows_to_dicts(
-                cur.execute("SELECT * FROM users ORDER BY CAST(pin AS INTEGER), pin").fetchall()
-            )
+            clauses.append("(pin LIKE ? OR name LIKE ? OR CAST(card_no AS TEXT) LIKE ? OR department LIKE ?)")
+            params.extend([like, like, like, like])
+        if status == "active":
+            clauses.append("is_active = 1")
+        elif status == "inactive":
+            clauses.append("is_active = 0")
+
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        users = rows_to_dicts(
+            cur.execute(
+                f"SELECT * FROM users{where} ORDER BY CAST(pin AS INTEGER), pin",
+                params,
+            ).fetchall()
+        )
 
         auths = rows_to_dicts(cur.execute("SELECT * FROM authorizations").fetchall())
         user_lvls = rows_to_dicts(
@@ -99,13 +111,20 @@ def list_users(
         fp_by_pin.setdefault(f["pin"], []).append(f)
 
     for u in users:
+        u["is_active"] = bool(u.get("is_active", 1))
         u["authorizations"] = auth_by_pin.get(u["pin"], [])
         u["levels"] = lvls_by_pin.get(u["pin"], [])
         u["level_ids"] = [l["id"] for l in u["levels"]]
         u["fingerprints"] = fp_by_pin.get(u["pin"], [])
         u["fingerprint_count"] = len(u["fingerprints"])
 
-    return {"users": users, "total": len(users)}
+    return {
+        "users": users,
+        "total": len(users),
+        "active_count": active_count,
+        "inactive_count": inactive_count,
+        "all_count": active_count + inactive_count,
+    }
 
 
 @router.post("")
@@ -129,8 +148,8 @@ def upsert_user(
             """
             INSERT INTO users (
                 pin, uid, name, card_no, password, group_id,
-                start_time, end_time, super_authorize, department, notes, synced_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                start_time, end_time, super_authorize, department, notes, is_active, synced_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(pin) DO UPDATE SET
                 name=excluded.name,
                 card_no=excluded.card_no,
@@ -141,6 +160,7 @@ def upsert_user(
                 super_authorize=excluded.super_authorize,
                 department=excluded.department,
                 notes=excluded.notes,
+                is_active=excluded.is_active,
                 synced_at=excluded.synced_at
             """,
             (
@@ -155,6 +175,7 @@ def upsert_user(
                 body.super_authorize,
                 body.department.strip(),
                 body.notes.strip(),
+                1 if body.is_active else 0,
                 ts,
             ),
         )
@@ -225,12 +246,63 @@ def upsert_user(
                     "SuperAuthorize": body.super_authorize,
                 }],
             )
-            if auth_records_to_push:
-                panel.set_table_records("userauthorize", auth_records_to_push)
+            if body.is_active:
+                if auth_records_to_push:
+                    panel.set_table_records("userauthorize", auth_records_to_push)
+            else:
+                try:
+                    panel.delete_table_record("userauthorize", {"Pin": body.pin})
+                except Exception:
+                    pass
         except Exception as exc:
             panel_warning = f"Usuario guardado en BD local, pero al enviar al panel falló: {exc}"
 
-    return {"ok": True, "pin": body.pin, "uid": uid, "warning": panel_warning}
+    return {"ok": True, "pin": body.pin, "uid": uid, "is_active": body.is_active, "warning": panel_warning}
+
+
+@router.patch("/{pin}/status")
+def set_user_status(
+    pin: str,
+    body: UserStatusUpdate,
+    request: Request,
+    _user: str = Depends(get_current_user),
+):
+    with db_cursor() as cur:
+        user_row = cur.execute("SELECT pin FROM users WHERE pin = ?", (pin,)).fetchone()
+        if not user_row:
+            raise HTTPException(status_code=404, detail=f"Usuario PIN {pin} no existe")
+        cur.execute(
+            "UPDATE users SET is_active = ? WHERE pin = ?",
+            (1 if body.is_active else 0, pin),
+        )
+        auth_rows = rows_to_dicts(
+            cur.execute(
+                "SELECT timezone_id, door_mask FROM authorizations WHERE pin = ?", (pin,)
+            ).fetchall()
+        )
+
+    panel_warning = None
+    if body.push_to_panel:
+        panel = request.app.state.panel
+        try:
+            if body.is_active:
+                recs = [
+                    {
+                        "Pin": pin,
+                        "AuthorizeTimezoneId": int(a["timezone_id"]),
+                        "AuthorizeDoorId": int(a["door_mask"]),
+                    }
+                    for a in auth_rows
+                    if int(a["door_mask"]) > 0
+                ]
+                if recs:
+                    panel.set_table_records("userauthorize", recs)
+            else:
+                panel.delete_table_record("userauthorize", {"Pin": pin})
+        except Exception as exc:
+            panel_warning = f"Estado cambiado localmente, pero el panel reportó: {exc}"
+
+    return {"ok": True, "pin": pin, "is_active": body.is_active, "warning": panel_warning}
 
 
 @router.delete("/{pin}")

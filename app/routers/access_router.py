@@ -30,6 +30,8 @@ def rebuild_and_sync_pins(pins: set[str], panel=None, push_to_panel: bool = True
     records_to_push: dict[str, list[dict[str, Any]]] = {}
     with db_cursor() as cur:
         for pin in pins:
+            u_row = cur.execute("SELECT is_active FROM users WHERE pin = ?", (pin,)).fetchone()
+            is_active = bool(u_row["is_active"]) if u_row else True
             rows = cur.execute(
                 """
                 SELECT al.timezone_id, al.door_mask
@@ -53,11 +55,12 @@ def rebuild_and_sync_pins(pins: set[str], panel=None, push_to_panel: bool = True
                         "INSERT INTO authorizations (pin, timezone_id, door_mask) VALUES (?, ?, ?)",
                         (pin, tz_id, mask),
                     )
-                    pin_recs.append({
-                        "Pin": pin,
-                        "AuthorizeTimezoneId": tz_id,
-                        "AuthorizeDoorId": mask,
-                    })
+                    if is_active:
+                        pin_recs.append({
+                            "Pin": pin,
+                            "AuthorizeTimezoneId": tz_id,
+                            "AuthorizeDoorId": mask,
+                        })
             records_to_push[pin] = pin_recs
 
     if not push_to_panel or panel is None:

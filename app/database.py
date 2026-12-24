@@ -68,6 +68,7 @@ def init_db() -> None:
                 super_authorize INTEGER DEFAULT 0,
                 department TEXT DEFAULT '',
                 notes TEXT DEFAULT '',
+                is_active INTEGER NOT NULL DEFAULT 1,
                 synced_at TEXT
             );
 
@@ -143,6 +144,11 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_events_door ON events(door_id);
             """
         )
+
+        # Safe schema migrations for existing databases
+        user_cols = {r["name"] for r in cur.execute("PRAGMA table_info(users)").fetchall()}
+        if "is_active" not in user_cols:
+            cur.execute("ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1")
 
         # Seed default 4 doors for inBio460
         for i in range(1, 5):

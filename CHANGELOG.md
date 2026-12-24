@@ -1,5 +1,10 @@
 # Changelog — ZKPanel Admin (ZKTeco inBio460)
 
+## v1.2.0 (2026-12-24)
+- **Usuarios Activos / Inactivos**: columna de estado, filtro **Todos / Activos / Inactivos** con contadores en vivo y botón rápido **Activar / Desactivar**.
+- Al desactivar un usuario se conservan sus datos, huellas y niveles en SQLite mientras se revocan sus permisos `userauthorize` en el inBio460; al reactivarlo se restauran automáticamente.
+- Migración automática de esquema SQLite (`is_active`) sin pérdida de datos.
+
 ## v1.1.0 (2026-12-24)
 - **Nuevo diseño en Modo Claro** como tema predeterminado (tarjetas elevadas, contraste limpio y selector rápido Claro/Oscuro).
 - **Versionado semántico** (`VERSION` + tags Git) visible en la barra lateral, pantalla de inicio y API.

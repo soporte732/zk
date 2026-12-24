@@ -409,17 +409,32 @@ document.getElementById("btn-sync-panel").addEventListener("click", syncPanel);
 document.getElementById("btn-sync-all-2").addEventListener("click", syncPanel);
 
 // --- USERS & FINGERPRINTS ---
-async function loadUsers(q = "") {
+let userStatusFilter = "all";
+
+async function loadUsers(q = null) {
+  const query = q !== null ? q : (document.getElementById("user-search")?.value || "");
   try {
-    const data = await api(`/api/users${q ? `?q=${encodeURIComponent(q)}` : ""}`);
+    const params = new URLSearchParams();
+    if (query.trim()) params.set("q", query.trim());
+    if (userStatusFilter !== "all") params.set("status", userStatusFilter);
+    const data = await api(`/api/users${params.toString() ? `?${params.toString()}` : ""}`);
     state.users = data.users || [];
+
+    document.getElementById("cnt-usr-all").textContent = String(data.all_count ?? state.users.length);
+    document.getElementById("cnt-usr-active").textContent = String(data.active_count ?? 0);
+    document.getElementById("cnt-usr-inactive").textContent = String(data.inactive_count ?? 0);
+
     const tbody = document.getElementById("users-body");
     if (!state.users.length) {
-      tbody.innerHTML = `<tr><td colspan="7" class="empty">No se encontraron usuarios.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" class="empty">No se encontraron usuarios para este filtro.</td></tr>`;
       return;
     }
     tbody.innerHTML = state.users
       .map((u) => {
+        const active = u.is_active !== false;
+        const statusBadge = active
+          ? `<span class="badge badge-success">Activo</span>`
+          : `<span class="badge badge-danger">Inactivo</span>`;
         const lvlBadges = (u.levels || []).length
           ? u.levels.map((l) => `<span class="badge badge-info">${escapeHtml(l.name)}</span>`).join(" ")
           : `<span class="muted">Sin nivel</span>`;
@@ -429,14 +444,16 @@ async function loadUsers(q = "") {
               .join(" · ")
           : "Sin acceso";
         return `
-          <tr>
+          <tr class="${active ? "" : "row-inactive"}">
             <td><strong>${escapeHtml(u.pin)}</strong></td>
             <td>${escapeHtml(u.name || "—")} <div class="muted">${escapeHtml(u.department || "")}</div></td>
+            <td>${statusBadge}</td>
             <td>${u.card_no || "—"}</td>
             <td>${lvlBadges}</td>
             <td><span class="muted">${authSummary}</span></td>
             <td><span class="badge badge-info">👆 ${u.fingerprint_count}</span></td>
             <td>
+              <button class="btn ${active ? "btn-ghost" : "btn-success"} btn-sm" onclick="toggleUserActive('${escapeAttr(u.pin)}', ${!active})">${active ? "Desactivar" : "Activar"}</button>
               <button class="btn btn-secondary btn-sm" onclick="editUser('${escapeAttr(u.pin)}')">Editar</button>
               <button class="btn btn-secondary btn-sm" onclick="openFpModal('${escapeAttr(u.pin)}', '${escapeAttr(u.name || u.pin)}')">Huellas</button>
               <button class="btn btn-danger btn-sm" onclick="deleteUser('${escapeAttr(u.pin)}')">Eliminar</button>
@@ -450,7 +467,33 @@ async function loadUsers(q = "") {
   }
 }
 
+async function toggleUserActive(pin, nextActive) {
+  const actionTxt = nextActive ? "activar (restaurar permisos en el inBio460)" : "desactivar (revocar acceso en el inBio460)";
+  if (!confirm(`¿Seguro que deseas ${actionTxt} al usuario PIN ${pin}?`)) return;
+  try {
+    const res = await api(`/api/users/${encodeURIComponent(pin)}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ is_active: nextActive, push_to_panel: true }),
+    });
+    showToast(
+      res.warning || `Usuario ${pin} marcado como ${nextActive ? "Activo" : "Inactivo"}`,
+      Boolean(res.warning)
+    );
+    loadUsers();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+}
+
 document.getElementById("user-search").addEventListener("input", (e) => loadUsers(e.target.value));
+document.querySelectorAll("#user-status-filter .seg-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#user-status-filter .seg-btn").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    userStatusFilter = btn.dataset.status;
+    loadUsers();
+  });
+});
 
 async function renderUserLevelsPicker(selectedIds = []) {
   if (!state.levels.length) {
@@ -483,6 +526,7 @@ document.getElementById("btn-new-user").addEventListener("click", async () => {
   document.getElementById("u-card").value = "0";
   document.getElementById("u-pass").value = "";
   document.getElementById("u-tz").value = "1";
+  document.getElementById("u-active").checked = true;
   document.querySelectorAll(".u-door-cb").forEach((cb) => (cb.checked = true));
   await renderUserLevelsPicker([]);
   openModal("modal-user");
@@ -497,6 +541,7 @@ async function editUser(pin) {
   document.getElementById("u-name").value = u.name || "";
   document.getElementById("u-card").value = u.card_no || 0;
   document.getElementById("u-pass").value = u.password || "";
+  document.getElementById("u-active").checked = u.is_active !== false;
   const auth = u.authorizations?.[0];
   document.getElementById("u-tz").value = auth?.timezone_id || 1;
   const doors = auth?.doors || [];
@@ -517,6 +562,7 @@ document.getElementById("user-form").addEventListener("submit", async (e) => {
     card_no: Number(document.getElementById("u-card").value || 0),
     password: document.getElementById("u-pass").value.trim(),
     timezone_id: Number(document.getElementById("u-tz").value || 1),
+    is_active: document.getElementById("u-active").checked,
     doors,
     push_to_panel: document.getElementById("u-push").checked,
   };
