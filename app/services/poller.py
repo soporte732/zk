@@ -124,5 +124,5 @@ class RTLogPoller:
                     "data": list(self.panel._door_states.values()),
                 })
             except Exception as exc:
-                logger.debug("Error en polling RTLog: %s", exc)
+                logger.warning("Error en polling RTLog: %s", exc)
             self._stop_event.wait(settings.RTLOG_POLL_INTERVAL)

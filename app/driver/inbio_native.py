@@ -386,17 +386,22 @@ class InBioManager:
         for rec in records:
             if isinstance(rec, rtlog.DoorAlarmStatusRecord):
                 for door_id in range(1, 5):
-                    sensor = rec.door_sensor_status(door_id)
-                    alarm = rec.door_alarm_status(door_id)
+                    try:
+                        sensor = rec.door_sensor_status(door_id)
+                    except Exception:
+                        sensor = consts.InOutStatus.UNKNOWN
+                    alarm_byte = rec.alarm_status[door_id - 1] if len(rec.alarm_status) >= door_id else 0
+                    if alarm_byte & consts.AlarmStatus.ALARM:
+                        alarm_label = "Alarma"
+                    elif alarm_byte & consts.AlarmStatus.DOOR_OPEN_TIMEOUT:
+                        alarm_label = "Tiempo excedido"
+                    else:
+                        alarm_label = "Ninguna"
+
                     sensor_label = {
                         consts.InOutStatus.OPEN: "Abierta",
                         consts.InOutStatus.CLOSED: "Cerrada",
                     }.get(sensor, "Desconocido")
-                    alarm_label = {
-                        consts.AlarmStatus.NONE: "Ninguna",
-                        consts.AlarmStatus.ALARM: "Alarma",
-                        consts.AlarmStatus.DOOR_OPEN_TIMEOUT: "Tiempo excedido",
-                    }.get(alarm, str(alarm))
                     self._door_states[door_id] = {
                         "door_id": door_id,
                         "sensor": sensor_label,
@@ -406,23 +411,29 @@ class InBioManager:
             elif isinstance(rec, rtlog.EventRecord):
                 ev_code = int(rec.event_type)
                 ev_label, severity = describe_event(ev_code)
-                ts = (
-                    rec.event_time.isoformat(sep=" ", timespec="seconds")
-                    if rec.event_time
-                    else datetime.now().isoformat(sep=" ", timespec="seconds")
-                )
+                ts_obj = getattr(rec, "time_second", None)
+                if hasattr(ts_obj, "isoformat"):
+                    ts = ts_obj.isoformat(sep=" ", timespec="seconds")
+                else:
+                    ts = datetime.now().isoformat(sep=" ", timespec="seconds")
+
+                pin_raw = getattr(rec, "pin", 0)
+                card_raw = getattr(rec, "card_no", 0)
+                verify_raw = int(getattr(rec, "verified", 0) or 0)
+                dir_raw = int(getattr(rec, "in_out_state", 0) or 0)
+
                 parsed_events.append({
                     "event_time": ts,
-                    "pin": str(rec.pin or ""),
-                    "card_no": str(rec.card_no or ""),
-                    "door_id": int(rec.port_nr or 0),
+                    "pin": "" if not pin_raw else str(pin_raw),
+                    "card_no": "" if not card_raw else str(card_raw),
+                    "door_id": int(getattr(rec, "port_nr", 0) or 0),
                     "event_type": ev_code,
                     "event_label": ev_label,
                     "severity": severity,
-                    "verify_mode": int(rec.verify_mode or 0),
-                    "verify_label": describe_verify(int(rec.verify_mode or 0)),
-                    "direction": int(rec.in_out_direction or 0),
-                    "direction_label": describe_direction(int(rec.in_out_direction or 0)),
+                    "verify_mode": verify_raw,
+                    "verify_label": describe_verify(verify_raw),
+                    "direction": dir_raw,
+                    "direction_label": describe_direction(dir_raw),
                 })
 
         return parsed_events
