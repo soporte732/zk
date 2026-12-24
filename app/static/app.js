@@ -59,13 +59,12 @@ function showLogin() {
 }
 
 function initTheme() {
-  const saved = localStorage.getItem("zk_theme") || "light";
-  applyTheme(saved);
+  // Siempre inicia en Modo Claro (el botón permite cambiar a Oscuro cuando quieras)
+  applyTheme("light");
 }
 
 function applyTheme(theme) {
   document.documentElement.setAttribute("data-theme", theme);
-  localStorage.setItem("zk_theme", theme);
   const btn = document.getElementById("btn-theme-toggle");
   if (btn) btn.textContent = theme === "dark" ? "☀️ Claro" : "🌙 Oscuro";
 }
