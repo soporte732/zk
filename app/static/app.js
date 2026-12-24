@@ -1376,6 +1376,7 @@ document.getElementById("btn-upload-restore").addEventListener("click", async ()
 async function loadSettings() {
   const doorsRes = await api("/api/doors");
   state.doors = doorsRes.doors || [];
+  document.getElementById("btn-check-update")?.click();
   const grid = document.getElementById("door-settings-grid");
   grid.innerHTML = state.doors
     .map(

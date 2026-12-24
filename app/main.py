@@ -82,6 +82,7 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 def serve_index():
     ver = get_version()
     html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    html = html.replace("{{APP_VERSION}}", ver)
     html = html.replace('href="/static/styles.css"', f'href="/static/styles.css?v={ver}"')
     html = html.replace('src="/static/app.js"', f'src="/static/app.js?v={ver}"')
     return HTMLResponse(
