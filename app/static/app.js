@@ -58,11 +58,35 @@ function showLogin() {
   }
 }
 
+function initTheme() {
+  const saved = localStorage.getItem("zk_theme") || "light";
+  applyTheme(saved);
+}
+
+function applyTheme(theme) {
+  document.documentElement.setAttribute("data-theme", theme);
+  localStorage.setItem("zk_theme", theme);
+  const btn = document.getElementById("btn-theme-toggle");
+  if (btn) btn.textContent = theme === "dark" ? "☀️ Claro" : "🌙 Oscuro";
+}
+
+document.getElementById("btn-theme-toggle").addEventListener("click", () => {
+  const curr = document.documentElement.getAttribute("data-theme") || "light";
+  applyTheme(curr === "dark" ? "light" : "dark");
+});
+
+document.getElementById("topbar-update-pill").addEventListener("click", () => {
+  const settingsBtn = document.querySelector('.nav-item[data-tab="settings"]');
+  if (settingsBtn) settingsBtn.click();
+  document.getElementById("btn-check-update").click();
+});
+
 function showApp() {
   document.getElementById("login-view").classList.add("hidden");
   document.getElementById("app-view").classList.remove("hidden");
   loadDashboard();
   connectSSE();
+  checkUpdatesSilent();
 }
 
 function logout() {
@@ -144,6 +168,9 @@ async function loadDashboard() {
     }
 
     document.getElementById("sidebar-panel-ip").textContent = `${status.host}:${status.port}`;
+    if (status.app_version) {
+      document.getElementById("app-version-badge").textContent = `v${status.app_version}`;
+    }
     document.getElementById("kpi-serial").textContent = status.serial_number || "—";
     document.getElementById("kpi-fw").textContent = status.firmware_version || status.last_error || "—";
     document.getElementById("kpi-users").textContent = status.db_stats?.users ?? 0;
@@ -1437,26 +1464,64 @@ document.getElementById("pw-form").addEventListener("submit", async (e) => {
   }
 });
 
+async function checkUpdatesSilent() {
+  try {
+    const info = await api("/api/panel/update/check");
+    if (info.local_version) {
+      document.getElementById("app-version-badge").textContent = `v${info.local_version}`;
+    }
+    const pill = document.getElementById("topbar-update-pill");
+    if (info.update_available) {
+      pill.textContent = `⬆️ Nueva versión v${info.remote_version} (${info.behind_count})`;
+      pill.classList.remove("hidden");
+    } else {
+      pill.classList.add("hidden");
+    }
+  } catch {}
+}
+
 document.getElementById("btn-check-update").addEventListener("click", async () => {
   const box = document.getElementById("upd-status-box");
   const applyBtn = document.getElementById("btn-apply-update");
-  box.textContent = "Consultando GitHub...";
+  box.textContent = "Consultando versiones en GitHub...";
   applyBtn.disabled = true;
   try {
     const info = await api("/api/panel/update/check");
+    if (info.local_version) {
+      document.getElementById("app-version-badge").textContent = `v${info.local_version}`;
+    }
     if (!info.git_enabled) {
-      box.textContent = info.message;
+      box.innerHTML = `Versión local: <strong>v${escapeHtml(info.local_version || "—")}</strong><br>${escapeHtml(info.message)}`;
       return;
     }
+    const timerBadge = info.auto_update_timer_active
+      ? `<span class="badge badge-success">Autoactualizador CT activo (15 min)</span>`
+      : `<span class="badge badge-info">Modo manual / dev</span>`;
     if (!info.remote_ok) {
-      box.innerHTML = `Versión local: <strong>${escapeHtml(info.local_rev)}</strong> (${escapeHtml(info.branch)})<br><span class="error-msg">No se pudo consultar remoto: ${escapeHtml(info.remote_error || "")}</span>`;
+      box.innerHTML = `Versión local: <strong>v${escapeHtml(info.local_version)}</strong> (<code>${escapeHtml(info.local_rev)}</code>) ${timerBadge}<br><span class="error-msg">No se pudo consultar GitHub: ${escapeHtml(info.remote_error || "")}</span>`;
       return;
     }
     if (info.update_available) {
-      box.innerHTML = `<span class="badge badge-warning">⬆️ ${info.behind_count} actualización(es) disponible(s)</span><br>Local: <code>${escapeHtml(info.local_rev)}</code> → GitHub: <code>${escapeHtml(info.remote_rev)}</code> (${escapeHtml(info.remote_message)})`;
+      const commitsHtml = (info.pending_commits || []).length
+        ? `<ul class="commit-list">${info.pending_commits.map((c) => `<li><code>${escapeHtml(c)}</code></li>`).join("")}</ul>`
+        : "";
+      box.innerHTML = `
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
+          <span class="badge badge-warning">⬆️ Actualización disponible (${info.behind_count})</span>
+          ${timerBadge}
+        </div>
+        Instalada: <strong>v${escapeHtml(info.local_version)}</strong> (<code>${escapeHtml(info.local_rev)}</code>) → GitHub: <strong>v${escapeHtml(info.remote_version)}</strong> (<code>${escapeHtml(info.remote_rev)}</code>)
+        ${commitsHtml}
+      `;
       applyBtn.disabled = !info.can_apply_from_web;
     } else {
-      box.innerHTML = `<span class="badge badge-success">✅ Al día</span> Versión <code>${escapeHtml(info.local_rev)}</code> (${escapeHtml(info.branch)}): ${escapeHtml(info.local_message)}`;
+      box.innerHTML = `
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
+          <span class="badge badge-success">✅ Al día · v${escapeHtml(info.local_version)}</span>
+          ${timerBadge}
+        </div>
+        Commit <code>${escapeHtml(info.local_rev)}</code> (${escapeHtml(info.branch)}): ${escapeHtml(info.local_message)}
+      `;
       applyBtn.disabled = true;
     }
   } catch (err) {
@@ -1483,4 +1548,5 @@ function escapeHtml(s) {
 }
 function escapeAttr(s) { return escapeHtml(s); }
 
+initTheme();
 checkAuth();

@@ -25,6 +25,7 @@ from app.routers import (
 )
 from app.services.poller import RTLogPoller
 from app.services.sync_service import pull_all_from_panel
+from app.version import get_version
 
 logging.basicConfig(
     level=logging.INFO,
@@ -65,7 +66,7 @@ async def lifespan(app: FastAPI):
     panel.close()
 
 
-app = FastAPI(title=settings.APP_NAME, lifespan=lifespan)
+app = FastAPI(title=settings.APP_NAME, version=get_version(), lifespan=lifespan)
 
 app.include_router(auth_router.router)
 app.include_router(panel_router.router)

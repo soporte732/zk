@@ -54,6 +54,10 @@
           <span class="dot"></span>
           <span id="conn-label">Conectando...</span>
         </div>
+        <div class="version-row">
+          <span>Versión</span>
+          <span class="badge badge-info" id="app-version-badge">v1.1.0</span>
+        </div>
         <button id="btn-logout" class="btn btn-ghost btn-sm btn-full">Cerrar sesión</button>
       </div>
     </aside>
@@ -62,6 +66,8 @@
       <header class="topbar">
         <h2 id="page-title">Monitoreo y Puertas</h2>
         <div class="topbar-actions">
+          <button id="topbar-update-pill" class="update-pill hidden" title="Ver actualización disponible">⬆️ Nueva versión disponible</button>
+          <button id="btn-theme-toggle" class="btn btn-ghost btn-sm" title="Cambiar tema Claro / Oscuro">🌙 Oscuro</button>
           <button id="btn-sync-panel" class="btn btn-secondary btn-sm">🔄 Sincronizar Panel</button>
           <button id="btn-cancel-alarm" class="btn btn-danger btn-sm">🔕 Cancelar Alarma</button>
         </div>

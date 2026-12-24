@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from app.auth import get_current_user
 from app.config import BASE_DIR
 from app.database import db_cursor
+from app.version import get_version
 from app.services.backup_service import (
     create_backup,
     delete_backup,
@@ -70,6 +71,7 @@ def panel_status(request: Request, _user: str = Depends(get_current_user)):
         auth_cnt = cur.execute("SELECT COUNT(*) FROM authorizations").fetchone()[0]
         events_cnt = cur.execute("SELECT COUNT(*) FROM events").fetchone()[0]
 
+    status_info["app_version"] = get_version()
     status_info["db_stats"] = {
         "users": users_cnt,
         "fingerprints": fp_cnt,
@@ -243,33 +245,64 @@ def _run_git(args: list[str], timeout: int = 12) -> str:
 
 @router.get("/update/check")
 def check_system_update(_user: str = Depends(get_current_user)):
+    local_version = get_version()
     git_dir = BASE_DIR / ".git"
     if not git_dir.exists():
         return {
             "git_enabled": False,
+            "local_version": local_version,
             "message": "Instalación sin repositorio Git. Clona desde GitHub para habilitar el autoactualizador.",
         }
     try:
         branch = _run_git(["rev-parse", "--abbrev-ref", "HEAD"])
         local_rev = _run_git(["rev-parse", "--short", "HEAD"])
         local_msg = _run_git(["log", "-1", "--pretty=%s"])
+        timer_active = False
+        if os.name != "nt":
+            try:
+                t_res = subprocess.run(
+                    ["systemctl", "is-active", "zkpanel-update.timer"],
+                    capture_output=True,
+                    text=True,
+                    timeout=3,
+                )
+                timer_active = t_res.stdout.strip() == "active"
+            except Exception:
+                timer_active = False
+
         try:
-            _run_git(["fetch", "--quiet", "origin", branch], timeout=15)
+            _run_git(["fetch", "--tags", "--quiet", "origin", branch], timeout=15)
             remote_rev = _run_git(["rev-parse", "--short", f"origin/{branch}"])
             behind_count = int(_run_git(["rev-list", "--count", f"HEAD..origin/{branch}"]) or "0")
             remote_msg = _run_git(["log", "-1", "--pretty=%s", f"origin/{branch}"])
+            try:
+                remote_version = _run_git(["show", f"origin/{branch}:VERSION"]).strip() or local_version
+            except Exception:
+                remote_version = local_version
+            try:
+                latest_tag = _run_git(["describe", "--tags", "--abbrev=0", f"origin/{branch}"])
+            except Exception:
+                latest_tag = f"v{remote_version}"
+            pending_raw = _run_git(["log", "--pretty=%h %s", "-n", "10", f"HEAD..origin/{branch}"])
+            pending_commits = [ln for ln in pending_raw.splitlines() if ln.strip()]
             remote_ok = True
             remote_err = None
         except Exception as exc:
             remote_rev = local_rev
+            remote_version = local_version
+            latest_tag = f"v{local_version}"
             behind_count = 0
             remote_msg = ""
+            pending_commits = []
             remote_ok = False
             remote_err = str(exc)
 
         return {
             "git_enabled": True,
             "branch": branch,
+            "local_version": local_version,
+            "remote_version": remote_version,
+            "latest_tag": latest_tag,
             "local_rev": local_rev,
             "local_message": local_msg,
             "remote_ok": remote_ok,
@@ -277,7 +310,9 @@ def check_system_update(_user: str = Depends(get_current_user)):
             "remote_rev": remote_rev,
             "remote_message": remote_msg,
             "behind_count": behind_count,
+            "pending_commits": pending_commits,
             "update_available": behind_count > 0,
+            "auto_update_timer_active": timer_active,
             "can_apply_from_web": os.name != "nt" and Path("/usr/local/bin/zkpanel-update").exists(),
         }
     except Exception as exc:

@@ -18,17 +18,18 @@ cd "${APP_DIR}"
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
 
 git config --global --add safe.directory "${APP_DIR}" >/dev/null 2>&1 || true
-git fetch --quiet origin "${BRANCH}"
+git fetch --tags --quiet origin "${BRANCH}"
 
+OLD_VER="$(cat "${APP_DIR}/VERSION" 2>/dev/null || echo '0.0.0')"
 LOCAL_REV="$(git rev-parse HEAD)"
 REMOTE_REV="$(git rev-parse "origin/${BRANCH}")"
 
 if [[ "${LOCAL_REV}" == "${REMOTE_REV}" && "${FORCE}" != "--force" ]]; then
-  echo "[zkpanel-update] Ya estás en la última versión (${LOCAL_REV:0:7})."
+  echo "[zkpanel-update] Ya estás en la última versión (v${OLD_VER} · ${LOCAL_REV:0:7})."
   exit 0
 fi
 
-echo "[zkpanel-update] Actualizando ${LOCAL_REV:0:7} -> ${REMOTE_REV:0:7} (rama ${BRANCH})..."
+echo "[zkpanel-update] Actualizando v${OLD_VER} (${LOCAL_REV:0:7}) -> ${REMOTE_REV:0:7} (rama ${BRANCH})..."
 
 # 1. Auto-respaldo rápido de seguridad de la base SQLite antes de actualizar
 if [[ -f "${APP_DIR}/data/zkpanel.db" ]]; then
@@ -71,4 +72,5 @@ echo "[zkpanel-update] Reiniciando zkpanel.service..."
 systemctl restart zkpanel.service
 
 NEW_REV="$(git rev-parse --short HEAD)"
-echo "[zkpanel-update] Actualización completada exitosamente a ${NEW_REV}."
+NEW_VER="$(cat "${APP_DIR}/VERSION" 2>/dev/null || echo '0.0.0')"
+echo "[zkpanel-update] Actualización completada exitosamente: v${OLD_VER} -> v${NEW_VER} (${NEW_REV})."
