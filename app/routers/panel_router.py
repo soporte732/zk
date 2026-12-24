@@ -288,14 +288,28 @@ def check_system_update(_user: str = Depends(get_current_user)):
             remote_ok = True
             remote_err = None
         except Exception as exc:
-            remote_rev = local_rev
-            remote_version = local_version
-            latest_tag = f"v{local_version}"
-            behind_count = 0
-            remote_msg = ""
-            pending_commits = []
-            remote_ok = False
-            remote_err = str(exc)
+            # Fallback 100% solo-lectura con git ls-remote si .git está en modo read-only
+            try:
+                full_local = _run_git(["rev-parse", "HEAD"])
+                ls_out = _run_git(["ls-remote", "origin", f"refs/heads/{branch}"], timeout=15)
+                remote_full = ls_out.split()[0] if ls_out else full_local
+                remote_rev = remote_full[:7]
+                behind_count = 1 if remote_full != full_local else 0
+                remote_version = local_version
+                latest_tag = f"v{local_version}"
+                remote_msg = "Nueva versión disponible en GitHub" if behind_count else local_msg
+                pending_commits = []
+                remote_ok = True
+                remote_err = None
+            except Exception:
+                remote_rev = local_rev
+                remote_version = local_version
+                latest_tag = f"v{local_version}"
+                behind_count = 0
+                remote_msg = ""
+                pending_commits = []
+                remote_ok = False
+                remote_err = str(exc)
 
         return {
             "git_enabled": True,
